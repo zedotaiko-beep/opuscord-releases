@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opuscord, Discord en noir et blanc</title>
+<meta name="description" content="Opuscord est un client Discord calme, noir et blanc, fluide et léger. Un ciel étoilé vivant, du motion design partout et zéro lag.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23000'/%3E%3Ccircle cx='30' cy='30' r='14' fill='none' stroke='%23fff' stroke-width='6'/%3E%3Ccircle cx='45' cy='45' r='5' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root {
+    --ease: cubic-bezier(.22, 1, .36, 1);
+    --line: rgba(255, 255, 255, .09);
+    --line-2: rgba(255, 255, 255, .16);
+    --muted: #8a8a90;
+    --dim: #55555b;
+    --glass: rgba(255, 255, 255, .035);
+    --font: -apple-system, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: #000; color: #fff; font-family: var(--font); -webkit-font-smoothing: antialiased; scroll-behavior: smooth; }
+body { overflow-x: hidden; min-height: 100vh; }
+::selection { background: #fff; color: #000; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+#sky { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+.veil { position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background: radial-gradient(ellipse 80% 60% at 50% 120%, rgba(255,255,255,.06), transparent 60%), radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55)); }
+main, nav, footer { position: relative; z-index: 1; }
+
+/* Navigation */
+nav { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 10; width: min(1080px, calc(100% - 32px));
+    display: flex; align-items: center; gap: 28px; padding: 10px 10px 10px 20px; border-radius: 999px; border: 1px solid transparent;
+    transition: background .5s var(--ease), border-color .5s var(--ease), backdrop-filter .5s var(--ease); }
+nav.scrolled { background: rgba(10, 10, 12, .62); border-color: var(--line); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: .02em; }
+.brand svg { width: 22px; height: 22px; }
+.navlinks { display: flex; gap: 24px; margin-left: auto; font-size: 14px; color: var(--muted); }
+.navlinks a { transition: color .3s; }
+.navlinks a:hover { color: #fff; }
+
+/* Buttons */
+.btn { position: relative; display: inline-flex; align-items: center; gap: 10px; padding: 15px 28px; border-radius: 999px; font-size: 15px; font-weight: 600;
+    transition: transform .45s var(--ease), box-shadow .45s var(--ease), background .3s, border-color .3s; will-change: transform; }
+.btn svg { width: 18px; height: 18px; }
+.btn-primary { background: #fff; color: #000; box-shadow: 0 0 0 rgba(255,255,255,0); }
+.btn-primary:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 10px 50px rgba(255,255,255,.22), 0 0 0 6px rgba(255,255,255,.06); }
+.btn-primary:active { transform: scale(.98); }
+.btn-ghost { border: 1px solid var(--line-2); color: #fff; }
+.btn-ghost:hover { border-color: rgba(255,255,255,.6); background: rgba(255,255,255,.05); transform: translateY(-2px); }
+.btn-small { padding: 9px 18px; font-size: 13px; }
+
+/* Hero */
+.hero { min-height: 100vh; display: grid; place-items: center; text-align: center; padding: 140px 24px 60px; }
+.logo { position: relative; width: 132px; height: 132px; margin: 0 auto 36px; }
+.logo::before { content: ""; position: absolute; inset: -30px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.14), transparent 65%); animation: breathe 5s ease-in-out infinite; }
+.logo .ring { position: absolute; inset: 20px; border-radius: 50%; border: 15px solid #fff; box-shadow: 0 0 40px rgba(255,255,255,.12); }
+.logo .orbit { position: absolute; inset: 0; animation: orbit 3.2s cubic-bezier(.45,.05,.55,.95) infinite; }
+.logo .orbit::after { content: ""; position: absolute; top: 2px; left: calc(50% - 9px); width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 0 18px rgba(255,255,255,.8); }
+.eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass);
+    font-size: 13px; color: var(--muted); margin-bottom: 26px; backdrop-filter: blur(10px); }
+.eyebrow b { background: #fff; color: #000; border-radius: 999px; padding: 2px 8px; font-size: 11px; letter-spacing: .04em; }
+h1 { font-size: clamp(48px, 9vw, 104px); line-height: .98; letter-spacing: -.045em; font-weight: 650; }
+h1 .soft { background: linear-gradient(180deg, #fff 30%, rgba(255,255,255,.35)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lead { max-width: 560px; margin: 26px auto 0; font-size: clamp(16px, 2vw, 19px); line-height: 1.55; color: var(--muted); }
+.cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 40px; }
+.meta { margin-top: 18px; font-size: 13px; color: var(--dim); }
+.scrollhint { position: absolute; bottom: 28px; left: 50%; width: 22px; height: 36px; margin-left: -11px; border: 1.5px solid var(--line-2); border-radius: 12px; }
+.scrollhint::after { content: ""; position: absolute; left: 50%; top: 7px; width: 3px; height: 7px; margin-left: -1.5px; border-radius: 2px; background: #fff; animation: wheel 2.2s var(--ease) infinite; }
+
+/* Hero entrance */
+.in { opacity: 0; transform: translateY(22px); filter: blur(8px); animation: enter 1.1s var(--ease) forwards; }
+.d1 { animation-delay: .08s; } .d2 { animation-delay: .18s; } .d3 { animation-delay: .3s; } .d4 { animation-delay: .42s; } .d5 { animation-delay: .54s; }
+
+/* Sections */
+section { padding: 120px 24px; }
+.wrap { max-width: 1080px; margin: 0 auto; }
+.kicker { font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: var(--dim); margin-bottom: 18px; }
+h2 { font-size: clamp(34px, 5vw, 56px); line-height: 1.04; letter-spacing: -.035em; font-weight: 640; }
+.sub { margin-top: 18px; max-width: 540px; color: var(--muted); font-size: 17px; line-height: 1.6; }
+.center { text-align: center; } .center .sub { margin-left: auto; margin-right: auto; }
+
+/* Reveal on scroll */
+.reveal { opacity: 0; transform: translateY(36px); filter: blur(6px); transition: opacity 1.1s var(--ease), transform 1.1s var(--ease), filter 1.1s var(--ease); transition-delay: var(--delay, 0s); }
+.reveal.shown { opacity: 1; transform: none; filter: none; }
+
+/* Client preview */
+.stage { perspective: 1600px; margin-top: 70px; }
+.window { position: relative; aspect-ratio: 16 / 9.6; border-radius: 18px; border: 1px solid var(--line-2); background: rgba(6,6,8,.72); overflow: hidden;
+    box-shadow: 0 50px 140px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.02) inset, 0 -30px 120px rgba(255,255,255,.05);
+    transform: rotateX(var(--rx, 10deg)) rotateY(var(--ry, 0deg)); transform-style: preserve-3d; transition: transform 1s var(--ease); backdrop-filter: blur(6px); }
+.window::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(600px circle at var(--gx, 50%) var(--gy, 0%), rgba(255,255,255,.07), transparent 60%); }
+.titlebar { height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+.titlebar i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.14); }
+.titlebar span { margin: 0 auto; font-size: 12px; color: var(--dim); }
+.app { display: grid; grid-template-columns: 64px 220px 1fr; height: calc(100% - 34px); }
+.rail { border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 14px; }
+.rail i { width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.07); border: 1px solid var(--line); transition: border-radius .4s var(--ease), background .4s; }
+.rail i:first-child { background: #fff; border-radius: 14px; }
+.rail i:hover { border-radius: 14px; background: rgba(255,255,255,.16); }
+.chans { border-right: 1px solid var(--line); padding: 16px 12px; display: flex; flex-direction: column; gap: 6px; background: rgba(255,255,255,.012); }
+.chans .row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 10px; }
+.chans .row.on { background: rgba(255,255,255,.07); box-shadow: inset 2px 0 0 #fff; }
+.av { flex: none; width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, #3a3a40, #16161a); border: 1px solid var(--line); }
+.bar { height: 8px; border-radius: 5px; background: rgba(255,255,255,.14); }
+.bar.d { background: rgba(255,255,255,.07); }
+.chat { position: relative; display: flex; flex-direction: column; gap: 18px; padding: 22px 26px 80px; }
+.msg { display: flex; gap: 12px; opacity: 0; transform: translateY(10px); }
+.window.live .msg { animation: msg .9s var(--ease) forwards; }
+.window.live .msg:nth-child(2) { animation-delay: .25s; } .window.live .msg:nth-child(3) { animation-delay: .5s; } .window.live .msg:nth-child(4) { animation-delay: .75s; }
+.msg .av { width: 34px; height: 34px; }
+.msg div { display: flex; flex-direction: column; gap: 8px; flex: 1; padding-top: 4px; }
+.composer { position: absolute; left: 26px; right: 26px; bottom: 20px; height: 44px; border-radius: 14px; border: 1px solid var(--line-2); background: rgba(255,255,255,.05);
+    backdrop-filter: blur(14px); display: flex; align-items: center; padding: 0 16px; gap: 10px; color: var(--dim); font-size: 13px; }
+.caret { width: 1.5px; height: 16px; background: #fff; animation: blink 1.1s steps(1) infinite; }
+
+/* Features */
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 60px; }
+.card.reveal { transition: opacity 1.1s var(--ease), transform 1.1s var(--ease), filter 1.1s var(--ease); transition-delay: var(--delay, 0s); }
+.card { position: relative; padding: 30px 28px 32px; border-radius: 22px; border: 1px solid var(--line); background: rgba(10,10,12,.55); overflow: hidden;
+    backdrop-filter: blur(12px); transition: transform .6s var(--ease), border-color .5s; }
+.card::before { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .5s; pointer-events: none;
+    background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 50%), rgba(255,255,255,.09), transparent 55%); }
+.card:hover { transform: translateY(-4px); border-color: var(--line-2); }
+.card:hover::before { opacity: 1; }
+.icon { width: 44px; height: 44px; border-radius: 13px; border: 1px solid var(--line-2); display: grid; place-items: center; margin-bottom: 22px; background: rgba(255,255,255,.04); }
+.icon svg { width: 22px; height: 22px; stroke: #fff; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.card h3 { font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.card p { margin-top: 10px; color: var(--muted); font-size: 14.5px; line-height: 1.6; }
+
+/* Stats */
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 24px; overflow: hidden; margin-top: 60px; background: rgba(10,10,12,.5); backdrop-filter: blur(12px); }
+.stat { padding: 44px 30px; text-align: center; }
+.stat + .stat { border-left: 1px solid var(--line); }
+.num { font-size: clamp(44px, 6vw, 68px); font-weight: 650; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.stat p { margin-top: 8px; color: var(--muted); font-size: 14px; }
+
+/* Steps */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 60px; counter-reset: s; }
+.step { position: relative; padding: 32px 28px; border-radius: 22px; border: 1px solid var(--line); background: rgba(10,10,12,.55); backdrop-filter: blur(12px); }
+.step::before { counter-increment: s; content: counter(s); display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #fff; color: #000; font-weight: 700; font-size: 15px; margin-bottom: 22px; }
+.step h3 { font-size: 18px; font-weight: 600; }
+.step p { margin-top: 10px; color: var(--muted); font-size: 14.5px; line-height: 1.6; }
+.steps-line { position: relative; height: 1px; margin: 0 18px; top: 50px; background: linear-gradient(90deg, transparent, var(--line-2), transparent); }
+
+/* FAQ */
+.faq { max-width: 760px; margin: 56px auto 0; }
+.q { border-bottom: 1px solid var(--line); }
+.q button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 24px 4px; text-align: left; font-size: 17px; font-weight: 550; }
+.q button i { position: relative; flex: none; width: 14px; height: 14px; }
+.q button i::before, .q button i::after { content: ""; position: absolute; left: 0; top: 6px; width: 14px; height: 1.6px; background: #fff; border-radius: 1px; transition: transform .5s var(--ease); }
+.q button i::after { transform: rotate(90deg); }
+.q.open button i::after { transform: rotate(0deg); }
+.a { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .6s var(--ease); }
+.a > div { overflow: hidden; color: var(--muted); font-size: 15px; line-height: 1.7; }
+.a p { padding: 0 4px 24px; opacity: 0; transform: translateY(-6px); transition: opacity .5s var(--ease), transform .6s var(--ease); }
+.q.open .a { grid-template-rows: 1fr; }
+.q.open .a p { opacity: 1; transform: none; transition-delay: .08s; }
+
+/* Final call */
+.final { text-align: center; padding: 160px 24px 120px; }
+.final .logo { width: 88px; height: 88px; margin-bottom: 30px; }
+.final .logo .ring { inset: 14px; border-width: 10px; }
+.final .logo .orbit::after { width: 12px; height: 12px; left: calc(50% - 6px); top: 1px; }
+footer { border-top: 1px solid var(--line); padding: 34px 24px 46px; color: var(--dim); font-size: 13px; }
+footer .wrap { display: flex; gap: 20px; justify-content: space-between; flex-wrap: wrap; }
+footer a:hover { color: #fff; }
+
+/* Toast */
+.toast { position: fixed; left: 50%; bottom: 28px; z-index: 20; transform: translate(-50%, 30px); opacity: 0; padding: 14px 22px; border-radius: 16px; max-width: calc(100% - 32px);
+    background: rgba(20,20,24,.8); border: 1px solid var(--line-2); backdrop-filter: blur(16px); font-size: 14px; color: #ddd; transition: transform .6s var(--ease), opacity .5s var(--ease); pointer-events: none; }
+.toast.on { transform: translate(-50%, 0); opacity: 1; }
+
+@keyframes enter { to { opacity: 1; transform: none; filter: none; } }
+@keyframes orbit { to { transform: rotate(360deg); } }
+@keyframes breathe { 0%, 100% { opacity: .7; transform: scale(1); } 50% { opacity: 1; transform: scale(1.08); } }
+@keyframes wheel { 0% { opacity: 0; transform: translateY(-3px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(10px); } }
+@keyframes msg { to { opacity: 1; transform: none; } }
+@keyframes blink { 50% { opacity: 0; } }
+
+@media (max-width: 860px) {
+    .grid, .steps, .stats { grid-template-columns: 1fr; }
+    .stat + .stat { border-left: 0; border-top: 1px solid var(--line); }
+    .navlinks { display: none; }
+    nav .btn { margin-left: auto; }
+    .app { grid-template-columns: 48px 1fr; }
+    .chans { display: none; }
+    .rail i { width: 30px; height: 30px; }
+    .steps-line { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    html { scroll-behavior: auto; }
+}
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div class="veil"></div>
+
+<nav id="nav">
+    <a class="brand" href="#top">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="#fff" stroke-width="3"/><circle cx="19.5" cy="19.5" r="2.6" fill="#fff"/></svg>
+        Opuscord
+    </a>
+    <div class="navlinks">
+        <a href="#fonctions">Fonctions</a>
+        <a href="#installer">Installer</a>
+        <a href="#faq">FAQ</a>
+    </div>
+    <a class="btn btn-primary btn-small download" href="#">Télécharger</a>
+</nav>
+
+<main id="top">
+    <header class="hero">
+        <div>
+            <div class="logo in"><div class="ring"></div><div class="orbit"></div></div>
+            <div class="eyebrow in d1"><b id="ver">v2.0.0</b> Nouvel installeur, plus fluide que jamais</div>
+            <h1 class="in d2">Discord,<br><span class="soft">en noir et blanc.</span></h1>
+            <p class="lead in d3">Opuscord transforme Discord en un espace calme et minimal. Un ciel étoilé vivant, du motion design partout, et zéro lag.</p>
+            <div class="cta in d4">
+                <a class="btn btn-primary download" href="#">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>
+                    Télécharger pour Windows
+                </a>
+                <a class="btn btn-ghost" href="#fonctions">Découvrir</a>
+            </div>
+            <p class="meta in d5">Windows 10 et 11 · Gratuit · Discord, PTB et Canary</p>
+        </div>
+        <div class="scrollhint"></div>
+    </header>
+
+    <section style="padding-top: 0">
+        <div class="wrap">
+            <div class="stage reveal">
+                <div class="window" id="window">
+                    <div class="titlebar"><i></i><i></i><i></i><span>Opuscord</span></div>
+                    <div class="app">
+                        <div class="rail"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                        <div class="chans">
+                            <div class="row on"><span class="av"></span><span class="bar" style="width: 60%"></span></div>
+                            <div class="row"><span class="av"></span><span class="bar d" style="width: 48%"></span></div>
+                            <div class="row"><span class="av"></span><span class="bar d" style="width: 70%"></span></div>
+                            <div class="row"><span class="av"></span><span class="bar d" style="width: 40%"></span></div>
+                            <div class="row"><span class="av"></span><span class="bar d" style="width: 56%"></span></div>
+                            <div class="row"><span class="av"></span><span class="bar d" style="width: 64%"></span></div>
+                        </div>
+                        <div class="chat">
+                            <div class="msg"><span class="av"></span><div><span class="bar" style="width: 18%"></span><span class="bar d" style="width: 72%"></span></div></div>
+                            <div class="msg"><span class="av"></span><div><span class="bar" style="width: 14%"></span><span class="bar d" style="width: 54%"></span><span class="bar d" style="width: 38%"></span></div></div>
+                            <div class="msg"><span class="av"></span><div><span class="bar" style="width: 22%"></span><span class="bar d" style="width: 64%"></span></div></div>
+                            <div class="msg"><span class="av"></span><div><span class="bar" style="width: 16%"></span><span class="bar d" style="width: 46%"></span></div></div>
+                            <div class="composer"><span class="caret"></span>Envoyer un message</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="fonctions">
+        <div class="wrap">
+            <p class="kicker reveal">Fonctions</p>
+            <h2 class="reveal">Tout est pensé pour<br>être beau et léger.</h2>
+            <p class="sub reveal">Chaque effet est mesuré. Si ça coûte trop, Opuscord le rend plus léger ou le met en pause, sans que tu aies à y penser.</p>
+            <div class="grid">
+                <div class="card reveal"><div class="icon"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/></svg></div>
+                    <h3>Un ciel vivant</h3><p>Des étoiles derrière tout Discord. Près de ta souris, elles s'allument et se relient en constellations, puis s'effacent en fondu.</p></div>
+                <div class="card reveal" style="--delay: .08s"><div class="icon"><svg viewBox="0 0 24 24"><path d="M3 12c3-6 6-6 9 0s6 6 9 0"/></svg></div>
+                    <h3>Motion design</h3><p>Fenêtres, menus, messages et survols glissent avec des courbes douces. Tout bouge, rien ne saccade.</p></div>
+                <div class="card reveal" style="--delay: .16s"><div class="icon"><svg viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg></div>
+                    <h3>Zéro lag</h3><p>Sans accélération matérielle, les effets lourds se coupent seuls. Pendant un jeu ou un stream, ils se mettent en pause.</p></div>
+                <div class="card reveal"><div class="icon"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M4 10h16M10 10v10"/></svg></div>
+                    <h3>Configs et looks</h3><p>Active la config Opus basic en un clic, choisis un look (noir et blanc, verre, minimal), sauvegarde et partage tes réglages.</p></div>
+                <div class="card reveal" style="--delay: .08s"><div class="icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></div>
+                    <h3>Focus</h3><p>Garde seulement tes messages privés, ou un seul dossier de serveurs, quand tu as besoin de calme.</p></div>
+                <div class="card reveal" style="--delay: .16s"><div class="icon"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/></svg></div>
+                    <h3>Badges</h3><p>Ajoute les badges que tu veux sur ton profil, et reconnais les autres utilisateurs Opuscord à leur badge.</p></div>
+            </div>
+        </div>
+    </section>
+
+    <section>
+        <div class="wrap center">
+            <p class="kicker reveal">Performance</p>
+            <h2 class="reveal">Joli, mais jamais lourd.</h2>
+            <div class="stats reveal">
+                <div class="stat"><div class="num" data-count="85" data-prefix="−" data-suffix=" %">0</div><p>de GPU pour le ciel quand ta souris bouge</p></div>
+                <div class="stat"><div class="num" data-count="60" data-suffix=" fps">0</div><p>au maximum, puis tout s'arrête au repos</p></div>
+                <div class="stat"><div class="num" data-count="0">0</div><p>appel réseau au démarrage par défaut</p></div>
+            </div>
+        </div>
+    </section>
+
+    <section id="installer">
+        <div class="wrap center">
+            <p class="kicker reveal">Installer</p>
+            <h2 class="reveal">Trois étapes, une minute.</h2>
+            <p class="sub reveal">L'installeur contient tout. Pas de Node, pas de Git, pas de dossier à garder.</p>
+            <div class="steps-line reveal"></div>
+            <div class="steps" style="text-align: left">
+                <div class="step reveal"><h3>Télécharge</h3><p>Lance OpuscordInstaller.exe. Il s'ouvre sur un ciel étoilé, comme le client.</p></div>
+                <div class="step reveal" style="--delay: .1s"><h3>Choisis ton Discord</h3><p>Discord, PTB ou Canary. Il se ferme et se rouvre tout seul. Tes réglages Vencord sont repris.</p></div>
+                <div class="step reveal" style="--delay: .2s"><h3>C'est prêt</h3><p>Ouvre Discord, va dans Configs et active Opus basic config pour tout le look Opuscord.</p></div>
+            </div>
+            <div class="cta reveal" style="margin-top: 50px">
+                <a class="btn btn-primary download" href="#">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>
+                    Télécharger l'installeur
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <section id="faq">
+        <div class="wrap center">
+            <p class="kicker reveal">FAQ</p>
+            <h2 class="reveal">Questions fréquentes</h2>
+        </div>
+        <div class="faq">
+            <div class="q reveal"><button>Ça marche avec le nouveau Discord Phoenix ?<i></i></button><div class="a"><div><p>Non. Phoenix est le nouveau Discord écrit en Rust, sans page web à l'intérieur, donc aucun mod ne peut s'y charger. L'installeur le détecte et te propose de revenir au Discord classique en un clic.</p></div></div></div>
+            <div class="q reveal"><button>J'ai déjà Vencord, je perds mes réglages ?<i></i></button><div class="a"><div><p>Non. L'installeur remplace Vencord et reprend tes réglages de plugins, tes thèmes et ton QuickCSS.</p></div></div></div>
+            <div class="q reveal"><button>Mon Discord lague, pourquoi ?<i></i></button><div class="a"><div><p>Le plus souvent, l'accélération matérielle est coupée. Active la dans Paramètres, Avancé. En attendant, Opuscord passe tout seul en mode léger.</p></div></div></div>
+            <div class="q reveal"><button>Comment je désinstalle ?<i></i></button><div class="a"><div><p>Relance l'installeur, choisis ton Discord et clique sur Uninstall. Discord redevient normal.</p></div></div></div>
+            <div class="q reveal"><button>C'est autorisé par Discord ?<i></i></button><div class="a"><div><p>Les clients modifiés ne sont pas autorisés par les conditions d'utilisation de Discord, comme Vencord ou BetterDiscord. Opuscord reste discret et n'automatise rien sur ton compte par défaut, mais utilise le en connaissance de cause.</p></div></div></div>
+        </div>
+    </section>
+
+    <section class="final">
+        <div class="logo reveal"><div class="ring"></div><div class="orbit"></div></div>
+        <h2 class="reveal">Prêt pour un Discord plus calme ?</h2>
+        <div class="cta reveal"><a class="btn btn-primary download" href="#">Télécharger Opuscord</a></div>
+    </section>
+</main>
+
+<footer>
+    <div class="wrap">
+        <span>Opuscord, basé sur Equicord et Vencord. Licence GPL 3.0.</span>
+        <span>Pas affilié à Discord.</span>
+    </div>
+</footer>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+    const REPO = "zedotaiko-beep/opuscord-releases";
+    const DOWNLOAD = `https://github.com/${REPO}/releases/latest/download/OpuscordInstaller.exe`;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // Downloads: the release link, with a short thank you note
+    const toast = document.getElementById("toast");
+    let toastTimer = 0;
+    const say = text => { toast.textContent = text; toast.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove("on"), 4200); };
+    for (const a of document.querySelectorAll(".download")) {
+        a.href = DOWNLOAD;
+        a.addEventListener("click", () => say("Le téléchargement commence. Lance OpuscordInstaller.exe et choisis ton Discord."));
+    }
+    fetch(`https://api.github.com/repos/${REPO}/releases/latest`).then(r => r.ok ? r.json() : null).then(r => {
+        if (r?.tag_name) document.getElementById("ver").textContent = r.tag_name;
+    }).catch(() => {});
+
+    // Navigation glass
+    const nav = document.getElementById("nav");
+    const onScroll = () => nav.classList.toggle("scrolled", scrollY > 30);
+    addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+
+    // Reveal on scroll, and number count up
+    const count = el => {
+        const target = +el.dataset.count, pre = el.dataset.prefix ?? "", suf = el.dataset.suffix ?? "";
+        const start = performance.now(), dur = 1600;
+        const tick = now => {
+            const t = Math.min(1, (now - start) / dur), e = 1 - Math.pow(1 - t, 4);
+            el.textContent = pre + Math.round(target * e) + suf;
+            if (t < 1) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+    };
+    const seen = new IntersectionObserver(entries => {
+        for (const e of entries) {
+            if (!e.isIntersecting) continue;
+            const el = e.target;
+            el.classList.add("shown");
+            setTimeout(() => el.classList.remove("reveal", "shown"), 1300 + parseFloat(getComputedStyle(el).transitionDelay) * 1000);
+            el.querySelectorAll("[data-count]").forEach(count);
+            if (el.classList.contains("stage")) document.getElementById("window").classList.add("live");
+            seen.unobserve(el);
+        }
+    }, { threshold: .18, rootMargin: "0px 0px -40px 0px" });
+    document.querySelectorAll(".reveal").forEach(el => seen.observe(el));
+
+    // FAQ
+    for (const q of document.querySelectorAll(".q")) q.querySelector("button").addEventListener("click", () => q.classList.toggle("open"));
+
+    // Card spotlight
+    for (const c of document.querySelectorAll(".card")) {
+        c.addEventListener("pointermove", e => {
+            const r = c.getBoundingClientRect();
+            c.style.setProperty("--mx", `${e.clientX - r.left}px`);
+            c.style.setProperty("--my", `${e.clientY - r.top}px`);
+        });
+    }
+
+    // Client preview tilt
+    const win = document.getElementById("window");
+    win.parentElement.addEventListener("pointermove", e => {
+        const r = win.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+        win.style.setProperty("--ry", `${(x - .5) * 8}deg`);
+        win.style.setProperty("--rx", `${(.5 - y) * 6 + 4}deg`);
+        win.style.setProperty("--gx", `${x * 100}%`);
+        win.style.setProperty("--gy", `${y * 100}%`);
+    });
+    win.parentElement.addEventListener("pointerleave", () => { win.style.setProperty("--ry", "0deg"); win.style.setProperty("--rx", "4deg"); });
+
+    // Sky: stars that drift with the scroll, light up near the mouse and link into constellations.
+    // It only draws while something moves, at 60 fps at most.
+    const canvas = document.getElementById("sky");
+    const ctx = canvas.getContext("2d");
+    const REACH = 190, LINK = 150, STILL = 700, FRAME = 1000 / 61;
+    let w = 0, h = 0, dpr = 1, stars = [], mouse = { x: -1e4, y: -1e4, at: 0 }, raf = 0, last = 0, comet = null, lastScroll = scrollY;
+
+    const sprite = (() => {
+        const s = document.createElement("canvas"); s.width = s.height = 64;
+        const g = s.getContext("2d"), grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+        grad.addColorStop(0, "rgba(255,255,255,1)"); grad.addColorStop(.18, "rgba(255,255,255,.55)"); grad.addColorStop(1, "rgba(255,255,255,0)");
+        g.fillStyle = grad; g.fillRect(0, 0, 64, 64); return s;
+    })();
+
+    function resize() {
+        dpr = Math.min(devicePixelRatio || 1, 2);
+        w = innerWidth; h = innerHeight;
+        canvas.width = w * dpr; canvas.height = h * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        let seed = 7;
+        const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        const n = Math.round(w * h / 4200);
+        stars = Array.from({ length: n }, () => {
+            const depth = rnd();
+            return { x: rnd() * w, y: rnd() * h, r: depth < .1 ? 1.5 : .5 + rnd() * .8, a: .18 + rnd() * .5, depth: .05 + depth * .25, glow: 0, tw: rnd() * 6.28 };
+        });
+        wake();
+    }
+
+    let idle = 0;
+    function wake() { clearTimeout(idle); if (!raf) raf = requestAnimationFrame(frame); }
+
+    function frame(now) {
+        raf = 0;
+        if (now - last < FRAME) { raf = requestAnimationFrame(frame); return; }
+        const dt = Math.min(64, now - (last || now)); last = now;
+        const active = now - mouse.at < STILL;
+        const scroll = scrollY;
+        ctx.clearRect(0, 0, w, h);
+
+        let moving = false;
+        const lit = [];
+        for (const s of stars) {
+            const y = ((s.y - scroll * s.depth) % h + h) % h;
+            const dx = s.x - mouse.x, dy = y - mouse.y, d = Math.hypot(dx, dy);
+            const target = active && d < REACH ? 1 - d / REACH : 0;
+            const k = 1 - Math.exp(-dt / (target > s.glow ? 70 : 300));
+            s.glow += (target - s.glow) * k;
+            if (Math.abs(target - s.glow) > .01) moving = true;
+            const tw = reduced ? 1 : .75 + .25 * Math.sin(now / 1400 + s.tw);
+            ctx.globalAlpha = Math.min(1, s.a * tw + s.glow * .7);
+            ctx.fillStyle = "#fff";
+            ctx.beginPath(); ctx.arc(s.x, y, s.r + s.glow * 1.1, 0, 6.283); ctx.fill();
+            if (s.glow > .04) lit.push({ x: s.x, y, g: s.glow });
+        }
+
+        lit.sort((a, b) => b.g - a.g).length = Math.min(lit.length, 28);
+        ctx.lineWidth = .8;
+        for (let i = 0; i < lit.length; i++) {
+            const a = lit[i];
+            ctx.globalAlpha = a.g * .9;
+            ctx.drawImage(sprite, a.x - 10 * a.g - 4, a.y - 10 * a.g - 4, 20 * a.g + 8, 20 * a.g + 8);
+            for (let j = i + 1; j < lit.length; j++) {
+                const b = lit[j], d = Math.hypot(a.x - b.x, a.y - b.y);
+                if (d > LINK) continue;
+                ctx.globalAlpha = Math.min(a.g, b.g) * (1 - d / LINK) * .55;
+                ctx.strokeStyle = "#fff";
+                ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+            }
+        }
+
+        if (comet) {
+            comet.t += dt / 1100;
+            const t = comet.t, x = comet.x + comet.vx * t, y = comet.y + comet.vy * t;
+            const grad = ctx.createLinearGradient(x, y, x - comet.vx * .18, y - comet.vy * .18);
+            grad.addColorStop(0, "rgba(255,255,255,.9)"); grad.addColorStop(1, "rgba(255,255,255,0)");
+            ctx.globalAlpha = Math.sin(Math.min(1, t) * Math.PI);
+            ctx.strokeStyle = grad; ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - comet.vx * .18, y - comet.vy * .18); ctx.stroke();
+            if (t >= 1) comet = null;
+        }
+        ctx.globalAlpha = 1;
+
+        const scrolling = scroll !== lastScroll; lastScroll = scroll;
+        if (active || moving || comet || scrolling) raf = requestAnimationFrame(frame);
+        else if (!reduced) idle = setTimeout(wake, 70);
+    }
+
+    function launchComet() {
+        if (!reduced && !document.hidden && !comet) {
+            const fromLeft = Math.random() < .5;
+            comet = { x: fromLeft ? Math.random() * w * .5 : w * .5 + Math.random() * w * .5, y: Math.random() * h * .35, vx: (fromLeft ? 1 : -1) * (320 + Math.random() * 220), vy: 160 + Math.random() * 120, t: 0 };
+            wake();
+        }
+        setTimeout(launchComet, 9000 + Math.random() * 16000);
+    }
+
+    addEventListener("pointermove", e => { mouse = { x: e.clientX, y: e.clientY, at: performance.now() }; wake(); }, { passive: true });
+    addEventListener("scroll", wake, { passive: true });
+    addEventListener("resize", resize);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
+    resize();
+    setTimeout(launchComet, 4000);
+})();
+</script>
+</body>
+</html>
