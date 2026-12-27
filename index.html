@@ -92,6 +92,7 @@ body.intro-wait .in { animation-play-state: paused; }
 @keyframes flash { 0% { opacity: 1; transform: scale(1.9); filter: brightness(2.4); } 100% { opacity: .7; transform: scale(1); filter: none; } }
 @keyframes shock { 0% { opacity: .9; transform: scale(.7); border-width: 3px; } 100% { opacity: 0; transform: scale(2.8); border-width: 1px; } }
 .logo3d canvas { position: absolute; left: 50%; top: 50%; width: 240px; height: 240px; transform: translate(-50%, -50%); }
+.logo-fly { position: fixed; z-index: 61; width: 240px; height: 240px; pointer-events: none; transform-origin: 50% 50%; will-change: transform; }
 .intro { position: fixed; inset: 0; z-index: 60; background: #000; transition: background-color .9s var(--ease); }
 .intro canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .intro.leaving { background-color: transparent; pointer-events: none; }
@@ -719,162 +720,175 @@ ${i}${t.background&&t.stars?w(t.animate):""}<g>${r}${h(t.shape,e)}</g>
         draw();
     }
 
-    // Galaxy intro: a black and white spiral galaxy whose stars gather into the 3D Opuscord logo,
-    // which then flies to the hero and stays there, swaying gently and following the mouse.
+    // Galaxy intro: a black and white spiral galaxy whose stars gather into the Opuscord logo,
+    // rendered in WebGL as brushed chrome with a pearl in orbit, which then flies to the hero.
     {
         const small = innerWidth < 700, TAU = Math.PI * 2;
-        const RR = 1, TR = .32, OR = 1.64, DR = .25, HS = 36;
+        const OR = 1.64, CAM = 4.2, BOX = 240, PPW = BOX / 6.9, DPR = Math.min(devicePixelRatio || 1, 2);
         const clamp = v => v < 0 ? 0 : v > 1 ? 1 : v;
         const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
         const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-        const back = t => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
         let seed = 11;
         const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
+        const FRAG = `precision highp float;
+uniform vec2 uRes; uniform float uT, uReveal, uSweep; uniform mat3 uM, uInv; uniform vec3 uDot;
+const float R = 1.0, TR = .32, DR = .25;
+float h31(vec3 p) { p = fract(p * .1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+float h11(float x) { return fract(sin(x * 127.1) * 43758.5453); }
+float n11(float x) { float i = floor(x), f = fract(x); return mix(h11(i), h11(i + 1.), f * f * (3. - 2. * f)); }
+float fall(float x, float w) { return 1. - smoothstep(0., w, x); }
+float sdT(vec3 p) { return length(vec2(length(p.xy) - R, p.z)) - TR; }
+float sdS(vec3 p) { return length(p - uDot) - DR; }
+float map(vec3 p) { return min(sdT(p), sdS(p)); }
+vec3 nrm(vec3 p) { vec2 e = vec2(.0008, -.0008); return normalize(e.xyy * map(p + e.xyy) + e.yyx * map(p + e.yyx) + e.yxy * map(p + e.yxy) + e.xxx * map(p + e.xxx)); }
+vec3 env(vec3 r) {
+    float a = uT * .22, ca = cos(a), sa = sin(a);
+    vec3 q = vec3(ca * r.x - sa * r.z, r.y, sa * r.x + ca * r.z);
+    float up = -q.y, c = .012 + .06 * smoothstep(-.3, 1., up);
+    c += 1.4 * smoothstep(.6, .97, up);
+    c += 1.2 * fall(abs(up - .22), .08) * fall(abs(q.x), .95);
+    c += .8 * fall(abs(q.x - .55), .06) * smoothstep(-.4, .3, up);
+    c += 1.8 * pow(max(0., dot(q, normalize(vec3(.8, -.3, -.5)))), 14.);
+    c += .1 * fall(up + .1, .6);
+    vec3 d = q * 46., f = fract(d) - .5; float h = h31(floor(d));
+    c += step(.972, h) * fall(length(f), .32) * (1.2 + 2.5 * fract(h * 71.));
+    return vec3(c);
+}
+void main() {
+    vec2 uv = (gl_FragCoord.xy * 2. - uRes) / uRes.y;
+    vec3 ro = vec3(0., 0., -4.2), rd = normalize(vec3(uv.x * 3.45, -uv.y * 3.45, 4.2));
+    float halo = exp(-max(0., 4.2 * length(rd.xy) - 1.1) * 2.2) * .085 * uReveal;
+    vec4 outc = vec4(halo);
+    vec3 o = uInv * ro, d = uInv * rd;
+    float b = dot(o, d), disc = b * b - (dot(o, o) - 4.);
+    if (disc > 0.) {
+        float sq = sqrt(disc), t = max(0., -b - sq), te = -b + sq, md = 1e3, tc = t; bool hit = false;
+        for (int i = 0; i < 90; i++) {
+            float h = map(o + d * t);
+            if (h < md) { md = h; tc = t; }
+            if (h < .0006) { hit = true; break; }
+            t += h; if (t > te) break;
+        }
+        float alpha = hit ? 1. : clamp(1. - md / (tc * 2.3 / uRes.y), 0., 1.);
+        if (alpha > 0.) {
+            vec3 p = o + d * tc, n = nrm(p), nw = uM * n;
+            float fres = pow(1. - clamp(dot(-rd, nw), 0., 1.), 5.);
+            float ao = clamp(.35 + .65 * map(p + n * .18) / .18, 0., 1.);
+            vec3 col;
+            if (sdS(p) < sdT(p)) {
+                vec3 r = reflect(rd, nw);
+                float dif = max(0., dot(nw, normalize(vec3(-.5, -.75, -.6))));
+                col = vec3(.06 + .75 * dif) + env(r) * mix(.05, 1., fres);
+            } else {
+                float u = atan(p.y, p.x), v = atan(p.z, length(p.xy) - R);
+                float br = .6 * n11(v * 70. + n11(u * 5.) * 4.) + .4 * n11(v * 230. + u * 3.);
+                vec3 tv = uM * vec3(-sin(v) * cos(u), -sin(v) * sin(u), cos(v));
+                vec3 tu = uM * vec3(-sin(u), cos(u), 0.);
+                vec3 r = reflect(rd, normalize(nw + tv * (br - .5) * .08));
+                col = (env(r) + env(normalize(r + tu * .06)) + env(normalize(r - tu * .06))) / 3.;
+                col *= mix(.6, 1., fres) * (.82 + .32 * br);
+            }
+            col *= ao;
+            col += 1.1 * fall(abs(uv.x * .8 - uv.y * .6 - (uSweep * 3.4 - 1.7)), .11) * (.4 + .6 * fres + .4 * smoothstep(.0, .5, col.r));
+            col = (col * (2.51 * col + .03)) / (col * (2.43 * col + .59) + .14);
+            col = pow(clamp(col, 0., 1.), vec3(1. / 2.2)) + (h31(vec3(gl_FragCoord.xy, uT)) - .5) / 255.;
+            float a = alpha * uReveal;
+            outc = vec4(col * a + halo * (1. - a), a + halo * (1. - a));
+        }
+    }
+    gl_FragColor = outc;
+}`;
+
+        function makeGL(cv) {
+            const gl = cv.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false });
+            if (!gl) return null;
+            const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null; };
+            const vs = sh(gl.VERTEX_SHADER, "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}"), fs = sh(gl.FRAGMENT_SHADER, FRAG);
+            if (!vs || !fs) return null;
+            const pr = gl.createProgram();
+            gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr);
+            if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
+            gl.useProgram(pr);
+            gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+            const loc = gl.getAttribLocation(pr, "p");
+            gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+            const U = n => gl.getUniformLocation(pr, n);
+            const uRes = U("uRes"), uT = U("uT"), uM = U("uM"), uInv = U("uInv"), uDot = U("uDot"), uRev = U("uReveal"), uSw = U("uSweep");
+            return (T, ps, reveal, sweep) => {
+                const M = ps.M;
+                gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+                gl.uniform2f(uRes, cv.width, cv.height); gl.uniform1f(uT, T);
+                gl.uniformMatrix3fv(uM, false, [M[0], M[3], M[6], M[1], M[4], M[7], M[2], M[5], M[8]]);
+                gl.uniformMatrix3fv(uInv, false, M);
+                gl.uniform3f(uDot, Math.cos(ps.oa) * OR, Math.sin(ps.oa) * OR, 0);
+                gl.uniform1f(uRev, reveal); gl.uniform1f(uSw, sweep);
+                gl.drawArrays(gl.TRIANGLES, 0, 3);
+            };
+        }
+
+        const tilt = { x: 0, y: 0, tx: 0, ty: 0, at: 0 };
+        addEventListener("pointermove", e => { tilt.tx = (e.clientX / innerWidth - .5) * .7; tilt.ty = (e.clientY / innerHeight - .5) * .5; }, { passive: true });
+        function pose(T, spin) {
+            if (T !== tilt.at) { tilt.at = T; tilt.x += (tilt.tx - tilt.x) * .05; tilt.y += (tilt.ty - tilt.y) * .05; }
+            const ry = Math.sin(T * .55) * .45 + tilt.x + spin, rx = -.28 + Math.sin(T * .37) * .14 + tilt.y;
+            const cY = Math.cos(ry), sY = Math.sin(ry), cX = Math.cos(rx), sX = Math.sin(rx);
+            return { M: [cY, 0, sY, sX * sY, cX, -sX * cY, -cX * sY, sX, cX * cY], oa: T * 1.3 };
+        }
+
+        // Stars of the galaxy, each with a target on the ring or the pearl
         const N = small ? 1400 : 2600, P = [];
         for (let i = 0; i < N; i++) {
             const p = {};
             if (i % 10 === 0) {
                 const a = rnd() * TAU, c = rnd() * 2 - 1, s = Math.sqrt(1 - c * c);
-                p.nx = s * Math.cos(a); p.ny = s * Math.sin(a); p.nz = c; p.x = p.nx * DR; p.y = p.ny * DR; p.z = p.nz * DR; p.dot = true;
+                p.nx = s * Math.cos(a); p.ny = s * Math.sin(a); p.nz = c; p.x = p.nx * .25; p.y = p.ny * .25; p.z = p.nz * .25; p.dot = true;
             } else {
                 const u = rnd() * TAU, v = rnd() * TAU;
-                p.x = (RR + TR * Math.cos(v)) * Math.cos(u); p.y = (RR + TR * Math.cos(v)) * Math.sin(u); p.z = TR * Math.sin(v);
+                p.x = (1 + .32 * Math.cos(v)) * Math.cos(u); p.y = (1 + .32 * Math.cos(v)) * Math.sin(u); p.z = .32 * Math.sin(v);
                 p.nx = Math.cos(v) * Math.cos(u); p.ny = Math.cos(v) * Math.sin(u); p.nz = Math.sin(v); p.dot = false;
             }
-            const arm = (i % 3) * 2.094, rr = Math.pow(rnd(), .55) * 2.7;
-            const ang = arm + rr * 2.1 + (rnd() - .5) * .9 / (rr + .35);
-            p.gx = Math.cos(ang) * rr; p.gz = Math.sin(ang) * rr; p.gy = (rnd() - .5) * .16 * (2.8 - rr);
-            p.gb = .25 + .75 * Math.max(0, 1 - rr / 2.7) * (.5 + rnd() * .5);
-            p.delay = rr / 2.7 * .45 + rnd() * .12;
+            const arm = (i % 3) * 2.094, rr = Math.pow(rnd(), .55) * 3.2;
+            const ang = arm + rr * 1.8 + (rnd() - .5) * .9 / (rr + .35);
+            p.gx = Math.cos(ang) * rr; p.gz = Math.sin(ang) * rr; p.gy = (rnd() - .5) * .16 * (3.3 - rr);
+            p.gb = .25 + .75 * Math.max(0, 1 - rr / 3.2) * (.5 + rnd() * .5);
+            p.delay = rr / 3.2 * .45 + rnd() * .12;
             p.tw = rnd() * TAU;
             P.push(p);
         }
-
-        // Torus mesh for the solid chrome ring
-        const mesh = (MU, MV) => {
-            const MN = MU * MV, vp = new Float32Array(MN * 3), qn = new Float32Array(MN * 3);
-            for (let iu = 0; iu < MU; iu++) for (let iv = 0; iv < MV; iv++) {
-                const k = (iu * MV + iv) * 3;
-                const u = iu / MU * TAU, v = iv / MV * TAU, uc = (iu + .5) / MU * TAU, vc = (iv + .5) / MV * TAU;
-                vp[k] = (RR + TR * Math.cos(v)) * Math.cos(u); vp[k + 1] = (RR + TR * Math.cos(v)) * Math.sin(u); vp[k + 2] = TR * Math.sin(v);
-                qn[k] = Math.cos(vc) * Math.cos(uc); qn[k + 1] = Math.cos(vc) * Math.sin(uc); qn[k + 2] = Math.sin(vc);
-            }
-            return { MU, MV, MN, vp, qn, sx: new Float32Array(MN), sy: new Float32Array(MN), wx: new Float32Array(MN), wy: new Float32Array(MN), wz: new Float32Array(MN), depth: new Float32Array(MN), tone: new Uint8Array(MN), vis: [] };
-        };
-        const LOW = mesh(40, 14), HIGH = mesh(small ? 64 : 96, small ? 20 : 28);
-        const GRAY = Array.from({ length: 256 }, (_, i) => `rgb(${i},${i},${i})`);
         const L = (() => { const l = [-.45, -.6, -.66], n = Math.hypot(...l); return l.map(v => v / n); })();
-        const H = (() => { const h = [L[0], L[1], L[2] - 1], n = Math.hypot(...h); return h.map(v => v / n); })();
-        const shadeOf = (nx, ny, nz) => {
-            const dif = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
-            const spec = Math.pow(Math.max(0, nx * H[0] + ny * H[1] + nz * H[2]), 22);
-            const up = -2 * nz * ny;
-            const env = .05 + .8 * (1 - smooth(-1.1, .35, up));
-            const rim = Math.pow(1 - Math.min(1, Math.abs(nz)), 3);
-            return clamp(.03 + .38 * env + .3 * dif + .8 * spec + .3 * rim);
-        };
-
-        const tilt = { x: 0, y: 0, tx: 0, ty: 0 };
-        addEventListener("pointermove", e => { tilt.tx = (e.clientX / innerWidth - .5) * .7; tilt.ty = (e.clientY / innerHeight - .5) * .5; }, { passive: true });
-        const sparks = Array.from({ length: small ? 26 : 42 }, () => ({ a: rnd() * TAU, r: 1.55 + rnd() * .7, s: (.15 + rnd() * .35) * (rnd() < .5 ? -1 : 1), y: (rnd() - .5) * .5, tw: rnd() * TAU }));
-        let dust = [];
-
-        // mix 0 is the galaxy, 1 the gathered logo; solid fades the particles into the chrome ring.
-        function render(ctx, w, h, cx, cy, scale, T, mix, alpha, solid, spark, spin) {
+        function drawParticles(ctx, w, h, cx, cy, ppw, T, mix, alpha, ps) {
             ctx.clearRect(0, 0, w, h);
-            tilt.x += (tilt.tx - tilt.x) * .05; tilt.y += (tilt.ty - tilt.y) * .05;
-            const ry = Math.sin(T * .55) * .45 + tilt.x + spin, rx = -.28 + Math.sin(T * .37) * .14 + tilt.y;
-            const cY = Math.cos(ry), sY = Math.sin(ry), cX = Math.cos(rx), sX = Math.sin(rx);
-
-            const gr = scale * (2.4 - mix * 1.1);
-            const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, gr);
+            if (alpha < .01) return;
+            const M = ps.M, dlx = Math.cos(ps.oa) * OR, dly = Math.sin(ps.oa) * OR;
+            const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, ppw * (3.6 - mix * 1.8));
             glow.addColorStop(0, `rgba(255,255,255,${(.22 - mix * .1) * alpha})`);
             glow.addColorStop(.35, `rgba(255,255,255,${(.06 - mix * .025) * alpha})`);
             glow.addColorStop(1, "rgba(255,255,255,0)");
-            ctx.globalAlpha = 1; ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
-
-            const oa = T * 1.3, dlx = Math.cos(oa) * OR, dly = Math.sin(oa) * OR;
-            const dza = -dlx * sY, dX = dlx * cY, dY = dly * cX - dza * sX, dZ = dly * sX + dza * cX;
-            const drawDot = () => {
-                const f = 3.4 / (3.4 + dZ), px = cx + dX * scale * f, py = cy + dY * scale * f, rad = DR * scale * f;
-                const hg = ctx.createRadialGradient(px, py, rad * .8, px, py, rad * 3.4);
-                hg.addColorStop(0, "rgba(255,255,255,.22)"); hg.addColorStop(1, "rgba(255,255,255,0)");
-                ctx.globalAlpha = solid; ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(px, py, rad * 3.4, 0, TAU); ctx.fill();
-                const g = ctx.createRadialGradient(px - rad * .4, py - rad * .45, rad * .05, px, py, rad);
-                g.addColorStop(0, "#fff"); g.addColorStop(.5, "#d4d4d4"); g.addColorStop(1, "#333");
-                ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, rad, 0, TAU); ctx.fill();
-            };
-
-            if (solid > .01) {
-                const { MU, MV, MN, vp, qn, sx, sy, wx, wy, wz, depth, tone, vis } = scale > 80 ? HIGH : LOW;
-                for (let i = 0, k = 0; i < MN; i++, k += 3) {
-                    const x = vp[k], y = vp[k + 1], z = vp[k + 2];
-                    const xa = x * cY + z * sY, za = -x * sY + z * cY;
-                    const Y = y * cX - za * sX, Z = y * sX + za * cX, f = 3.4 / (3.4 + Z);
-                    wx[i] = xa; wy[i] = Y; wz[i] = Z; sx[i] = cx + xa * scale * f; sy[i] = cy + Y * scale * f;
-                }
-                vis.length = 0;
-                for (let iu = 0; iu < MU; iu++) {
-                    const iu2 = (iu + 1) % MU;
-                    for (let iv = 0; iv < MV; iv++) {
-                        const q = iu * MV + iv, k = q * 3, c = iu2 * MV + (iv + 1) % MV;
-                        const n0 = qn[k], n1 = qn[k + 1], n2 = qn[k + 2];
-                        const nx = n0 * cY + n2 * sY, nza = -n0 * sY + n2 * cY, ny = n1 * cX - nza * sX, nz = n1 * sX + nza * cX;
-                        const Xc = (wx[q] + wx[c]) / 2, Yc = (wy[q] + wy[c]) / 2, Zc = (wz[q] + wz[c]) / 2;
-                        if (nx * Xc + ny * Yc + nz * (Zc + 3.4) > 0) continue;
-                        depth[q] = Zc; tone[q] = Math.round(255 * Math.pow(shadeOf(nx, ny, nz), .9)); vis.push(q);
-                    }
-                }
-                vis.sort((a, b) => depth[b] - depth[a]);
-                if (dZ > 0) drawDot();
-                ctx.globalAlpha = solid;
-                for (const q of vis) {
-                    const iu = (q / MV) | 0, iv = q - iu * MV, iu2 = (iu + 1) % MU, iv2 = (iv + 1) % MV;
-                    const b = iu2 * MV + iv, c = iu2 * MV + iv2, d = iu * MV + iv2;
-                    const mx = (sx[q] + sx[c]) / 2, my = (sy[q] + sy[c]) / 2, g = 1.18;
-                    ctx.fillStyle = GRAY[tone[q]];
-                    ctx.beginPath();
-                    ctx.moveTo(mx + (sx[q] - mx) * g, my + (sy[q] - my) * g); ctx.lineTo(mx + (sx[b] - mx) * g, my + (sy[b] - my) * g);
-                    ctx.lineTo(mx + (sx[c] - mx) * g, my + (sy[c] - my) * g); ctx.lineTo(mx + (sx[d] - mx) * g, my + (sy[d] - my) * g);
-                    ctx.fill();
-                }
-                if (dZ <= 0) drawDot();
-            }
-
+            ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
             ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = "#fff";
-            const pa = alpha * (1 - solid);
-            if (pa > .01) {
-                const g = T * .5, cg = Math.cos(g), sg = Math.sin(g), cgt = Math.cos(1.05), sgt = Math.sin(1.05);
-                for (const p of P) {
-                    const m = mix >= 1 ? 1 : mix <= 0 ? 0 : ease(clamp((mix - p.delay) / .43));
-                    const lx = p.x + (p.dot ? dlx : 0), ly = p.y + (p.dot ? dly : 0), lz = p.z;
-                    const x1 = lx * cY + lz * sY, z1 = -lx * sY + lz * cY, y2 = ly * cX - z1 * sX, z2 = ly * sX + z1 * cX;
-                    const nx = p.nx * cY + p.nz * sY, nz0 = -p.nx * sY + p.nz * cY, ny = p.ny * cX - nz0 * sX, nz = p.ny * sX + nz0 * cX;
-                    const gx = p.gx * cg - p.gz * sg, gz0 = p.gx * sg + p.gz * cg, gy = p.gy * cgt - gz0 * sgt, gz = p.gy * sgt + gz0 * cgt;
-                    const swirl = Math.sin(m * Math.PI) * .6;
-                    const X = gx + (x1 - gx) * m + swirl * Math.sin(p.tw), Y = gy + (y2 - gy) * m + swirl * Math.cos(p.tw), Z = gz + (z2 - gz) * m;
-                    const f = 3.4 / (3.4 + Z);
-                    let lb = .2 + .9 * shadeOf(nx, ny, nz); if (nz > .2) lb *= .35;
-                    const gb = p.gb * 1.5 * (.8 + .2 * Math.sin(T * 2 + p.tw));
-                    const b = (gb + (lb - gb) * m) * pa;
-                    if (b < .02) continue;
-                    const size = (1 + Math.min(1.2, b) * (1.3 - m * .6)) * f * (scale / 140 + .45);
-                    ctx.globalAlpha = Math.min(1, b);
-                    ctx.fillRect(cx + X * scale * f - size / 2, cy + Y * scale * f - size / 2, size, size);
-                }
-            }
-            if (spark > .01) {
-                for (const s of sparks) {
-                    const a = s.a + T * s.s, x = Math.cos(a) * s.r, y = Math.sin(a) * s.r, z = s.y;
-                    const xa = x * cY + z * sY, za = -x * sY + z * cY, Y = y * cX - za * sX, Z = y * sX + za * cX, f = 3.4 / (3.4 + Z);
-                    const tw = .5 + .5 * Math.sin(T * 2.4 + s.tw), size = (1 + tw) * f * Math.max(1, scale / 40);
-                    ctx.globalAlpha = spark * tw * (Z > 0 ? .4 : .85);
-                    ctx.fillRect(cx + xa * scale * f - size / 2, cy + Y * scale * f - size / 2, size, size);
-                }
+            const g = T * .5, cg = Math.cos(g), sg = Math.sin(g), cgt = Math.cos(1.05), sgt = Math.sin(1.05);
+            for (const p of P) {
+                const m = mix >= 1 ? 1 : mix <= 0 ? 0 : ease(clamp((mix - p.delay) / .43));
+                const lx = p.x + (p.dot ? dlx : 0), ly = p.y + (p.dot ? dly : 0), lz = p.z;
+                const x1 = M[0] * lx + M[1] * ly + M[2] * lz, y1 = M[3] * lx + M[4] * ly + M[5] * lz, z1 = M[6] * lx + M[7] * ly + M[8] * lz;
+                const nx = M[0] * p.nx + M[1] * p.ny + M[2] * p.nz, ny = M[3] * p.nx + M[4] * p.ny + M[5] * p.nz, nz = M[6] * p.nx + M[7] * p.ny + M[8] * p.nz;
+                const gx = p.gx * cg - p.gz * sg, gz0 = p.gx * sg + p.gz * cg, gy = p.gy * cgt - gz0 * sgt, gz = p.gy * sgt + gz0 * cgt;
+                const swirl = Math.sin(m * Math.PI) * .6;
+                const X = gx + (x1 - gx) * m + swirl * Math.sin(p.tw), Y = gy + (y1 - gy) * m + swirl * Math.cos(p.tw), Z = gz + (z1 - gz) * m;
+                const f = CAM / (CAM + Z);
+                let lb = .25 + .8 * Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]); if (nz > .2) lb *= .35;
+                const gb = p.gb * 1.5 * (.8 + .2 * Math.sin(T * 2 + p.tw));
+                const b = (gb + (lb - gb) * m) * alpha;
+                if (b < .02) continue;
+                const size = (1 + Math.min(1.2, b) * (1.3 - m * .6)) * f * (ppw / 90 + .45);
+                ctx.globalAlpha = Math.min(1, b);
+                ctx.fillRect(cx + X * ppw * f - size / 2, cy + Y * ppw * f - size / 2, size, size);
             }
             ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
         }
+        let dust = [];
         function burst(x0, y0, rad, count) {
             for (let i = 0; i < count; i++) {
                 const a = Math.random() * TAU, r = rad * (.85 + Math.random() * .4), sp = rad * (.006 + Math.random() * .03);
@@ -893,71 +907,92 @@ ${i}${t.background&&t.stars?w(t.animate):""}<g>${r}${h(t.shape,e)}</g>
         }
         const fit = (cv, w, h) => { const d = Math.min(devicePixelRatio || 1, 2); cv.width = w * d; cv.height = h * d; const c = cv.getContext("2d"); c.setTransform(d, 0, 0, d, 0, 0); return c; };
 
-        const heroCv = document.getElementById("logo3dCanvas"), heroCtx = fit(heroCv, 240, 240), heroBox = document.getElementById("logo3d");
+        const heroBox = document.getElementById("logo3d"), cv = document.getElementById("logo3dCanvas"), intro = document.getElementById("intro");
+        const heroRes = () => Math.round(BOX * DPR * 1.25);
+        cv.width = cv.height = heroRes();
+        const draw = makeGL(cv);
         const t0 = performance.now();
-        let heroOn = false, heroVisible = true;
-        const heroDraw = now => render(heroCtx, 240, 240, 120, 120, HS, (now - t0) / 1000, 1, 1, 1, 1, 0);
-        function heroFrame(now) {
-            if (!heroOn || !heroVisible || document.hidden) return;
-            heroDraw(now);
-            requestAnimationFrame(heroFrame);
-        }
-        new IntersectionObserver(([e]) => { const was = heroVisible; heroVisible = e.isIntersecting; if (heroVisible && !was) requestAnimationFrame(heroFrame); }).observe(heroCv);
-        document.addEventListener("visibilitychange", () => { if (!document.hidden) requestAnimationFrame(heroFrame); });
-        const startHero = () => { heroOn = true; heroDraw(performance.now()); requestAnimationFrame(heroFrame); };
+        if (!draw) {
+            heroBox.className = "logo";
+            heroBox.innerHTML = '<div class="ring"></div><div class="orbit"></div>';
+        } else {
+            let heroOn = false, heroVisible = true, sweepAt = 2;
+            const sweepOf = T => { const k = (T - sweepAt) / 1.3; return k >= 0 && k <= 1 ? k : -1; };
+            heroBox.addEventListener("pointerenter", () => { const T = (performance.now() - t0) / 1000; if (sweepOf(T) < 0) sweepAt = T; });
+            const heroDraw = now => { const T = (now - t0) / 1000; if (T - sweepAt > 7) sweepAt = T; draw(T, pose(T, 0), 1, sweepOf(T)); };
+            function heroFrame(now) {
+                if (!heroOn || !heroVisible || document.hidden) return;
+                heroDraw(now);
+                requestAnimationFrame(heroFrame);
+            }
+            new IntersectionObserver(([e]) => { const was = heroVisible; heroVisible = e.isIntersecting; if (heroVisible && !was) requestAnimationFrame(heroFrame); }).observe(heroBox);
+            document.addEventListener("visibilitychange", () => { if (!document.hidden) requestAnimationFrame(heroFrame); });
+            const startHero = () => { heroOn = true; heroDraw(performance.now()); requestAnimationFrame(heroFrame); };
 
-        const intro = document.getElementById("intro");
-        if (reduced || sessionStorage.getItem("opus-intro")) { if (reduced) heroDraw(t0); else startHero(); }
-        else {
-            sessionStorage.setItem("opus-intro", "1");
-            document.body.classList.add("intro-wait");
-            intro.hidden = false;
-            const cv = document.getElementById("introCanvas");
-            let W = innerWidth, Hh = innerHeight, ctx = fit(cv, W, Hh);
-            addEventListener("resize", () => { W = innerWidth; Hh = innerHeight; ctx = fit(cv, W, Hh); });
-            const start = performance.now(), big = () => Math.min(W, Hh) * .2;
-            let done = false, burstDone = false, leaving = 0, landed = 0;
-            const finish = () => {
-                if (done) return; done = true;
-                intro.classList.add("leaving");
-                leaving = performance.now();
-            };
-            document.getElementById("skip").addEventListener("click", finish);
-            addEventListener("keydown", e => { if (e.key === "Escape") finish(); }, { once: true });
-            (function frame(now) {
-                const T = (now - start) / 1000, TT = (now - t0) / 1000;
-                if (!done && T > 3.9) finish();
-                if (T > 2.6 && !burstDone) { burstDone = true; burst(W / 2, Hh / 2, big() * 1.1, small ? 260 : 520); document.getElementById("introWord").classList.add("on"); }
-                if (landed) {
-                    ctx.clearRect(0, 0, W, Hh); drawDust(ctx);
-                    if (now - landed < 1400) requestAnimationFrame(frame); else intro.remove();
-                    return;
-                }
-                const base = clamp((T - 1) / 1.6);
-                if (!leaving) {
-                    render(ctx, W, Hh, W / 2, Hh / 2, big(), TT, base, clamp(T / .9), smooth(.78, 1, base), smooth(.78, 1, base), (1 - ease(base)) * 2.4);
-                    drawDust(ctx);
-                    requestAnimationFrame(frame);
-                    return;
-                }
-                const k = clamp((now - leaving) / 1150), e = 1 - Math.pow(1 - k, 4), mix = Math.max(base, e);
-                if (k > .45) document.body.classList.remove("intro-wait");
-                const r = heroCv.getBoundingClientRect(), tx = r.left + r.width / 2, ty = r.top + r.height / 2;
-                const cx = W / 2 + (tx - W / 2) * e + Math.sin(Math.PI * e) * Math.min(W, Hh) * .07, cy = Hh / 2 + (ty - Hh / 2) * e;
-                if (k >= 1) {
-                    landed = now;
-                    document.body.classList.remove("intro-wait");
+            if (reduced || sessionStorage.getItem("opus-intro")) { if (reduced) heroDraw(t0); else startHero(); }
+            else {
+                sessionStorage.setItem("opus-intro", "1");
+                document.body.classList.add("intro-wait");
+                intro.hidden = false;
+                const pc = document.getElementById("introCanvas");
+                let W = innerWidth, Hh = innerHeight, ctx = fit(pc, W, Hh);
+                const sBig = () => Math.min(W, Hh) * .5 / 132;
+                const bigRes = () => Math.min(1300, Math.round(BOX * sBig() * Math.min(DPR, 1.5)));
+                document.body.appendChild(cv);
+                cv.classList.add("logo-fly");
+                const place = () => {
+                    const r = heroBox.getBoundingClientRect(), hx = r.left + r.width / 2, hy = r.top + r.height / 2;
+                    cv.style.left = `${hx - BOX / 2}px`; cv.style.top = `${hy - BOX / 2}px`;
+                    const from = `translate(${W / 2 - hx}px, ${Hh / 2 - hy}px) scale(${sBig()})`;
+                    cv.style.transform = from;
+                    return from;
+                };
+                place();
+                cv.width = cv.height = bigRes();
+                addEventListener("resize", () => { W = innerWidth; Hh = innerHeight; ctx = fit(pc, W, Hh); if (!flyAt) { place(); cv.width = cv.height = bigRes(); } });
+                const start = performance.now();
+                let done = false, burstDone = false, flyAt = 0, landedAt = 0, anim;
+                const land = () => {
+                    anim.cancel();
+                    cv.classList.remove("logo-fly"); cv.removeAttribute("style");
+                    heroBox.appendChild(cv);
+                    cv.width = cv.height = heroRes();
                     heroBox.classList.add("landed");
+                    document.body.classList.remove("intro-wait");
+                    const r = heroBox.getBoundingClientRect();
+                    burst(r.left + r.width / 2, r.top + r.height / 2, 70, small ? 120 : 200);
+                    landedAt = performance.now();
                     startHero();
-                    burst(tx, ty, HS * 1.5, small ? 120 : 200);
-                    ctx.clearRect(0, 0, W, Hh); drawDust(ctx);
+                };
+                const finish = () => {
+                    if (done) return; done = true;
+                    intro.classList.add("leaving");
+                    const from = place();
+                    flyAt = performance.now();
+                    anim = cv.animate([{ transform: from }, { transform: "translate(0px, 0px) scale(1)" }], { duration: 1150, easing: "cubic-bezier(.7, 0, .18, 1.12)", fill: "forwards" });
+                    anim.onfinish = land;
+                    setTimeout(() => document.body.classList.remove("intro-wait"), 520);
+                };
+                document.getElementById("skip").addEventListener("click", finish);
+                addEventListener("keydown", e => { if (e.key === "Escape") finish(); }, { once: true });
+                (function frame(now) {
+                    if (landedAt) {
+                        ctx.clearRect(0, 0, W, Hh); drawDust(ctx);
+                        if (now - landedAt < 1400) requestAnimationFrame(frame); else intro.remove();
+                        return;
+                    }
+                    const T = (now - start) / 1000, TT = (now - t0) / 1000;
+                    if (!done && T > 4.1) finish();
+                    const force = flyAt ? clamp((now - flyAt) / 350) : 0;
+                    const mix = Math.max(clamp((T - 1) / 1.6), force), reveal = Math.max(smooth(2.3, 2.95, T), force);
+                    if (T > 2.7 && !burstDone) { burstDone = true; burst(W / 2, Hh / 2, 1.9 * PPW * sBig(), small ? 260 : 520); document.getElementById("introWord").classList.add("on"); }
+                    const ps = pose(TT, (1 - ease(mix)) * 2.4), k = (T - 2.55) / 1.3;
+                    drawParticles(ctx, W, Hh, W / 2, Hh / 2, PPW * sBig(), TT, mix, clamp(T / .9) * (1 - reveal), ps);
+                    drawDust(ctx);
+                    draw(TT, ps, reveal, k >= 0 && k <= 1 ? k : -1);
                     requestAnimationFrame(frame);
-                    return;
-                }
-                render(ctx, W, Hh, cx, cy, big() + (HS - big()) * back(k), TT, mix, 1, smooth(.78, 1, mix), 1, (1 - ease(mix)) * 2.4);
-                drawDust(ctx);
-                requestAnimationFrame(frame);
-            })(start);
+                })(start);
+            }
         }
     }
 
